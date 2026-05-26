@@ -59,6 +59,7 @@ func (s *SheetBuilder[T]) ToSchema() SheetSchema[T] {
 		cols = append(cols, Column[T]{
 			Header: c.header,
 			Width:  c.width,
+			Index:  c.index,
 			Value:  c.value,
 			Style:  c.style,
 			Render: c.render,
@@ -80,12 +81,14 @@ type ColumnBuilder[T any] struct {
 	parent *SheetBuilder[T]
 	header string
 	width  float64
+	index  int
 	value  func(T) any
 	style  func(T) *Style
 	render func(*CellContext[T]) error
 }
 
 func (c *ColumnBuilder[T]) Width(w float64) *ColumnBuilder[T]         { c.width = w; return c }
+func (c *ColumnBuilder[T]) Index(idx int) *ColumnBuilder[T]           { c.index = idx; return c }
 func (c *ColumnBuilder[T]) Value(fn func(T) any) *ColumnBuilder[T]    { c.value = fn; return c }
 func (c *ColumnBuilder[T]) Style(fn func(T) *Style) *ColumnBuilder[T] { c.style = fn; return c }
 func (c *ColumnBuilder[T]) Render(fn func(*CellContext[T]) error) *ColumnBuilder[T] {

@@ -1,6 +1,10 @@
 package excelkit
 
-import "github.com/xuri/excelize/v2"
+import (
+	"sort"
+
+	"github.com/xuri/excelize/v2"
+)
 
 // --------------------
 // ExcelWriter
@@ -35,6 +39,20 @@ func (w *ExcelWriter[T]) Write() error {
 			f.NewSheet(sheet)
 		}
 	}
+
+	sort.SliceStable(w.Schema.Columns, func(i, j int) bool {
+		ai, aj := w.Schema.Columns[i].Index, w.Schema.Columns[j].Index
+		if ai == 0 && aj == 0 {
+			return false
+		}
+		if ai == 0 {
+			return false
+		}
+		if aj == 0 {
+			return true
+		}
+		return ai < aj
+	})
 
 	if w.Schema.HeaderStyle != nil {
 		sid, err := w.Schema.HeaderStyle.Build(f)

@@ -81,7 +81,35 @@ func main() {
 
 注意：`AutoSheet(...)` 目前仅支持结构体（通过反射读取字段），不适用于 `map[string]any`。
 
-### 2.2 excelutil（map + struct tag 快速建表）
+### 2.2 动态控制列位置（Index）
+
+通过 `.Index(idx)` 可以精准指定每列在 Excel 中的位置（1-based）：
+
+```go
+func main() {
+    rows := []map[string]any{
+        {"id": 1, "name": "Alice", "age": 18},
+        {"id": 2, "name": "Bob", "age": 20},
+    }
+
+    // 输出顺序：姓名(col 1) → ID(col 2) → 年龄(col 3)
+    // Index=0 的列自动追加到末尾
+    err := excelkit.New[map[string]any]().
+        FromSlice(rows).
+        Sheet("Sheet1").
+            Column("姓名").Value(func(m map[string]any) any { return m["name"] }).Index(1).End().
+            Column("ID").Value(func(m map[string]any) any { return m["id"] }).Index(2).End().
+            Column("年龄").Value(func(m map[string]any) any { return m["age"] }).End().
+        EndSheet().
+        Save("indexed.xlsx")
+
+    if err != nil {
+        panic(err)
+    }
+}
+```
+
+### 2.3 excelutil（map + struct tag 快速建表）
 
 仓库内提供了 `excelutil` 包，用来用“结构体 tag 描述列 + []map 数据源”的方式快速导出：
 
@@ -276,6 +304,7 @@ func DownloadHandler(w http.ResponseWriter, r *http.Request) {
 - `Column(header)`: 定义一列。
     - `.Value(fn)`: 定义该列取值逻辑。
     - `.Width(w)`: 定义列宽。
+    - `.Index(idx)`: 指定 Excel 列位置（1-based，0 表示自动追加末尾）。
     - `.Style(fn)`: 定义动态样式。
 - `AddInterceptor(fn)`: 添加行拦截器，用于复杂的行插入和合并逻辑。
 - `Save(filename)`: 执行导出并保存文件。
@@ -304,7 +333,10 @@ func DownloadHandler(w http.ResponseWriter, r *http.Request) error {
 }
 ```
 
-### 2) 字段自定义 / 替换（覆盖表头、格式化、虚拟列、排序）
+### 2) 字段自定义 / 替换（覆盖表头、格式化、虚拟列、排序与位置控制）
+
+**Order**：控制 `MergeColumns` 合并后的相对排列顺序，优先级小的靠前。  
+**Index**：控制最终 Excel 列位置（1-based），0 表示自动追加末尾。两者可同时使用，一般只用 `Index` 即可精准定位。
 
 ```go
 type UserRow struct {
@@ -326,7 +358,7 @@ func DownloadHandler(w http.ResponseWriter, r *http.Request) error {
 		w,
 		excelkit.TableHeaderBlueStyle(),
 		excelkit.TableBodyBlueStyle(),
-		excelutil.Col("_index").Header("序号").Order(-1).Format(func(m map[string]any) any {
+		excelutil.Col("_index").Header("序号").Order(-1).Index(1).Format(func(m map[string]any) any {
 			idx++
 			return idx
 		}).Build(),

@@ -19,6 +19,7 @@ type CellContext[T any] struct {
 type Column[T any] struct {
 	Header string
 	Width  float64
+	Index  int
 	Value  func(T) any
 	Style  func(T) *Style
 	Render func(*CellContext[T]) error

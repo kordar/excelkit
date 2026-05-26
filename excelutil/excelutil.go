@@ -16,8 +16,9 @@ type Column struct {
 	Header string
 	Key    string
 	Ignore bool
-	Value  func(map[string]any) any // ⭐ 新增
-	Order  int                      // 排序优先级，可选
+	Value  func(map[string]any) any
+	Order  int // 排序优先级，可选
+	Index  int // Excel 列位置，1-based，0 表示自动
 }
 
 var parseColumnsCache sync.Map
@@ -46,6 +47,7 @@ func ParseColumns[T any]() []Column {
 	}
 
 	var cols []Column
+	colIndex := 0
 
 	for i := 0; i < typ.NumField(); i++ {
 		f := typ.Field(i)
@@ -79,12 +81,19 @@ func ParseColumns[T any]() []Column {
 			header = f.Name
 		}
 
+		idx := 0
+		if !ignore {
+			colIndex++
+			idx = colIndex
+		}
+
 		key := jsonKey
 		k := key // 修复闭包变量捕获问题
 		cols = append(cols, Column{
 			Header: header,
 			Key:    k,
 			Ignore: ignore,
+			Index:  idx,
 			Value: func(m map[string]any) any {
 				return GetNestedValue(m, k)
 			},
@@ -135,6 +144,12 @@ func (b *ColumnBuilder) Order(order int) *ColumnBuilder {
 	return b
 }
 
+// Index 设置列的 Excel 展示位置（1-based）
+func (b *ColumnBuilder) Index(idx int) *ColumnBuilder {
+	b.col.Index = idx
+	return b
+}
+
 // Build 最终返回构建好的 Column
 func (b *ColumnBuilder) Build() Column {
 	return b.col
@@ -171,22 +186,34 @@ func GetNestedValue(m map[string]any, path string) any {
 }
 
 func MergeColumns(defaultCols, customCols []Column) []Column {
-	// key -> Column
 	m := make(map[string]Column)
 
-	// 先放默认
 	for _, col := range defaultCols {
 		m[col.Key] = col
 	}
 
-	// 再用自定义覆盖 / 添加
 	for _, col := range customCols {
-		m[col.Key] = col
+		if existing, ok := m[col.Key]; ok {
+			if col.Index > 0 {
+				existing.Index = col.Index
+			}
+			if col.Header != "" {
+				existing.Header = col.Header
+			}
+			if col.Value != nil {
+				existing.Value = col.Value
+			}
+			if col.Order != 0 {
+				existing.Order = col.Order
+			}
+			existing.Ignore = col.Ignore
+			m[col.Key] = existing
+		} else {
+			m[col.Key] = col
+		}
 	}
 
-	// 保持顺序（默认顺序 + 新增追加）
 	var result []Column
-
 	used := make(map[string]bool)
 
 	for _, col := range defaultCols {
@@ -202,7 +229,6 @@ func MergeColumns(defaultCols, customCols []Column) []Column {
 		}
 	}
 
-	// 按照 Order 排序，如果 Order 相同则保持原有顺序
 	sort.SliceStable(result, func(i, j int) bool {
 		return result[i].Order < result[j].Order
 	})
@@ -240,6 +266,7 @@ func ApplyColumns[T any](
 		sheet.
 			Column(c.Header).
 			Value(valFn).
+			Index(c.Index).
 			End()
 	}
 }
