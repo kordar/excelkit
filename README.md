@@ -309,11 +309,24 @@ func DownloadHandler(w http.ResponseWriter, r *http.Request) {
 - `AddInterceptor(fn)`: 添加行拦截器，用于复杂的行插入和合并逻辑。
 - `Save(filename)`: 执行导出并保存文件。
 - `Write(io.Writer)`: 将 Excel 内容写入任意 Writer。
-- `Download(http.ResponseWriter, filename, ...headers)`: 辅助方法，设置下载响应头并写入 ResponseWriter，支持自定义 Header。
+- `Download(http.ResponseWriter, filename, ...headers)`: 辅助方法，设置下载响应头并写入 ResponseWriter；默认 `Content-Type` 为 xlsx MIME，自定义 Header 可覆盖；中文文件名走 `filename*`。
+- `FromChan` / `FromSource` / `MaxRows`：边查边写与行数上限；**channel 源不可多 Sheet Reset**。
+- 多 Sheet：同一 `FromSlice` 数据源会在每个 Sheet 写入前自动 `Reset`（需实现 `ResettableSource`，`SliceSource` 已支持）。
+- `.Width(w)`: 设置列宽（流式模式下须在写行前生效，库内已保证顺序）。
+
+### 能力边界
+
+| 场景 | 建议 |
+| --- | --- |
+| 大表导出 | `UseStream()` + 必要时 `MaxRows` |
+| 边查边写 | `FromChan`（单 Sheet）或自定义 `DataSource` |
+| 多 Sheet 同数据 | 只用 `FromSlice`（可 Reset） |
 
 ## excelutil 使用
 
 `excelutil` 适用于数据源是 `[]map[string]any`（例如 DB/JSON 查询结果）的场景：用结构体 tag 描述列（`json` 作为 key，`excel` 作为表头），再把 map 数据快速导出为 Excel。
+
+列解析 / `MergeColumns` / 嵌套取值已抽到共享库 [`kitutil`](../kitutil)；`excelutil` 保持原 API 不变。
 
 ### 1) 基础用法（HTTP 下载）
 

@@ -224,8 +224,12 @@ func TestDownload(t *testing.T) {
 	if err := b.Download(rec, "test.xlsx"); err != nil {
 		t.Fatal(err)
 	}
-	if rec.Header().Get("Content-Disposition") != "attachment; filename=\"test.xlsx\"; filename*=UTF-8''test.xlsx" {
+	wantDisp := `attachment; filename="test.xlsx"; filename*=UTF-8''test.xlsx`
+	if rec.Header().Get("Content-Disposition") != wantDisp {
 		t.Errorf("Unexpected Content-Disposition: %s", rec.Header().Get("Content-Disposition"))
+	}
+	if rec.Header().Get("Content-Type") != contentTypeXLSX {
+		t.Errorf("Unexpected Content-Type: got %s", rec.Header().Get("Content-Type"))
 	}
 	if rec.Body.Len() == 0 {
 		t.Fatal("Response body is empty")
@@ -247,8 +251,89 @@ func TestDownload(t *testing.T) {
 	if rec2.Header().Get("X-Custom-Header") != "ExcelKit-Test" {
 		t.Errorf("Custom header missing")
 	}
-	if rec2.Header().Get("Content-Type") != "application/octet-stream" {
+	if rec2.Header().Get("Content-Type") != "application/vnd.ms-excel" {
 		t.Errorf("Unexpected Content-Type: got %s", rec2.Header().Get("Content-Type"))
+	}
+}
+
+func TestFromChanAndMaxRows(t *testing.T) {
+	ch := make(chan User, 5)
+	for i := 1; i <= 5; i++ {
+		ch <- User{ID: int64(i), Name: fmt.Sprintf("U%d", i)}
+	}
+	close(ch)
+
+	buf := &bytes.Buffer{}
+	err := New[User]().
+		FromChan(ch).
+		MaxRows(2).
+		UseStream().
+		Sheet("S").
+		Column("ID").Value(func(u User) any { return u.ID }).End().
+		EndSheet().
+		Write(buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f, err := excelize.OpenReader(bytes.NewReader(buf.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+
+	if v, _ := f.GetCellValue("S", "A2"); v != "1" {
+		t.Fatalf("A2=%q", v)
+	}
+	if v, _ := f.GetCellValue("S", "A3"); v != "2" {
+		t.Fatalf("A3=%q", v)
+	}
+	if v, _ := f.GetCellValue("S", "A4"); v != "" {
+		t.Fatalf("expected MaxRows cut off, A4=%q", v)
+	}
+}
+
+func TestMultiSheetSharesSource(t *testing.T) {
+	rows := []User{
+		{ID: 1, Name: "A"},
+		{ID: 2, Name: "B"},
+	}
+	buf := &bytes.Buffer{}
+	b := New[User]().FromSlice(rows).UseStream()
+	b.Sheet("S1").
+		Column("ID").Value(func(u User) any { return u.ID }).Width(12).End().
+		Column("姓名").Value(func(u User) any { return u.Name }).End().
+		EndSheet()
+	b.Sheet("S2").
+		Column("ID").Value(func(u User) any { return u.ID }).End().
+		Column("姓名").Value(func(u User) any { return u.Name }).End().
+		EndSheet()
+	if err := b.Write(buf); err != nil {
+		t.Fatal(err)
+	}
+
+	f, err := excelize.OpenReader(bytes.NewReader(buf.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+
+	for _, sheet := range []string{"S1", "S2"} {
+		v, err := f.GetCellValue(sheet, "B3")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v != "B" {
+			t.Fatalf("%s expected B3=B, got %q", sheet, v)
+		}
+	}
+
+	width, err := f.GetColWidth("S1", "A")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if width < 11.5 || width > 12.5 {
+		t.Fatalf("expected col A width ~12, got %v", width)
 	}
 }
 

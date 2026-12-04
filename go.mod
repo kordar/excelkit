@@ -1,8 +1,11 @@
 module github.com/kordar/excelkit
 
-go 1.25.5
+go 1.26.4
 
-require github.com/xuri/excelize/v2 v2.10.0
+require (
+	github.com/kordar/kitutil v0.1.0
+	github.com/xuri/excelize/v2 v2.10.0
+)
 
 require (
 	github.com/richardlehane/mscfb v1.0.4 // indirect
@@ -14,3 +17,5 @@ require (
 	golang.org/x/net v0.46.0 // indirect
 	golang.org/x/text v0.30.0 // indirect
 )
+
+replace github.com/kordar/kitutil => ../kitutil
